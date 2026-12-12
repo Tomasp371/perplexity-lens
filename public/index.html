@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Perplexity Lens</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <h1 class="brand">Perplexity Lens</h1>
+      <div class="segmented" role="group" aria-label="Workspace mode">
+        <button type="button" class="segmented-btn" id="modeSingleBtn" aria-pressed="true">Live editor</button>
+        <button type="button" class="segmented-btn" id="modeCompareBtn" aria-pressed="false">Compare A / B</button>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="legend" aria-label="Color scale legend">
+        <span id="legendLow">Low PPL</span>
+        <span class="legend-bar" id="legendBar" aria-hidden="true"></span>
+        <span id="legendHigh">High PPL</span>
+      </div>
+
+      <select class="control-select" id="colorModeSelect" aria-label="Highlight mode">
+        <option value="perplexity">Token perplexity</option>
+        <option value="curvature">Curvature (Fast-DetectGPT)</option>
+        <option value="binoculars">Binoculars ratio</option>
+        <option value="classifier">Classifier (sentence AI)</option>
+        <option value="rank">Top-K rank (GLTR)</option>
+        <option value="sentence">Sentence perplexity</option>
+      </select>
+
+      <select class="control-select" id="modelSelect" aria-label="Language model">
+        <option value="smollm2-pair">SmolLM2-135M (Base + Instruct)</option>
+        <option value="gpt2">GPT-2 (124M, classic)</option>
+        <option value="distilgpt2">DistilGPT-2 (82M, fast)</option>
+      </select>
+
+      <select class="control-select" id="classifierSelect" aria-label="Supervised classifier">
+        <option value="modernbert">ModernBERT AI detector (strict)</option>
+        <option value="fakespot">Fakespot RoBERTa (balanced)</option>
+        <option value="e5">E5-Small LoRA (fast)</option>
+        <option value="none">Classifier off (LM only)</option>
+      </select>
+    </div>
+  </header>
+
+  <div class="status-bar" id="statusBar" hidden role="status" aria-live="polite">
+    <span id="statusText">Loading models...</span>
+  </div>
+
+  <div class="remote-bar" id="remoteBar" hidden role="region" aria-label="Remote compute server settings">
+    <label class="remote-label" for="remoteUrlInput">Compute backend URL</label>
+    <input
+      type="url"
+      id="remoteUrlInput"
+      class="remote-input"
+      placeholder="http://mac-mini.local:8000"
+      spellcheck="false"
+      autocomplete="off"
+    >
+    <button type="button" class="remote-primary-btn" id="remoteConnectBtn">Connect</button>
+    <button type="button" class="text-link-btn" id="remoteResetBtn">Use local</button>
+    <button type="button" class="text-link-btn" id="remoteCloseBtn">Close</button>
+  </div>
+
+  <main class="workspace">
+    <!-- Single live editor mode -->
+    <section class="single-grid" id="singleView" aria-label="Live multi-signal analyzer">
+      <div class="pane">
+        <div class="pane-header">
+          <h2 class="pane-title">Draft text</h2>
+          <div class="pane-actions">
+            <select class="control-select" id="presetSelect" aria-label="Load example">
+              <option value="">Load sample...</option>
+              <option value="policyTight">Tight policy brief</option>
+              <option value="policyLoose">Looser policy draft</option>
+              <option value="human">Technical incident note</option>
+              <option value="uniform">Formal boilerplate summary</option>
+            </select>
+            <button type="button" class="text-link-btn" id="clearBtn">Clear</button>
+          </div>
+        </div>
+        <textarea
+          id="editorInput"
+          class="editor-textarea"
+          spellcheck="false"
+          placeholder="Paste or type your technical proposal here. Perplexity, curvature, Binoculars ratio, classifier score, and structural diagnostics update automatically."
+          aria-label="Draft text input"
+        ></textarea>
+        <div class="pane-footer">
+          <span id="editorCounts">0 words, 0 tokens</span>
+          <div class="footer-right">
+            <button type="button" class="text-link-btn engine-btn" id="engineToggleBtn" aria-expanded="false">Engine: Local</button>
+            <span id="editorTiming">Ready</span>
+          </div>
+        </div>
+
+        <div class="stylometry-section" aria-label="Structural and cadence diagnostics">
+          <div class="section-head">
+            <h3 class="section-title">Structural and cadence checks</h3>
+            <span class="chart-sub" id="stylometrySub">Hover a finding to highlight matching sentences</span>
+          </div>
+          <ul class="finding-list" id="findingList">
+            <li class="finding-empty">Enter text to check sentence cadence, length uniformity, lexical reuse, and stock transitions.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pane">
+        <div class="pane-header">
+          <h2 class="pane-title" id="heatmapTitle">Perplexity heatmap</h2>
+          <div class="pane-actions">
+            <span class="chart-sub" id="heatmapHint">Click any token to inspect predictions</span>
+          </div>
+        </div>
+
+        <div class="metrics-row" aria-label="Document signals">
+          <div class="metric-cell">
+            <div class="metric-label">Perplexity</div>
+            <div class="metric-value">
+              <span id="statPpl">--</span>
+              <span class="metric-hint" id="statPplLabel"></span>
+            </div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-label">Curvature (z)</div>
+            <div class="metric-value">
+              <span id="statCurv">--</span>
+              <span class="metric-hint" id="statCurvLabel"></span>
+            </div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-label">Binoculars</div>
+            <div class="metric-value">
+              <span id="statBino">--</span>
+              <span class="metric-hint" id="statBinoLabel"></span>
+            </div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-label">Classifier AI</div>
+            <div class="metric-value">
+              <span id="statClf">--</span>
+              <span class="metric-hint" id="statClfLabel"></span>
+            </div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-label">Burstiness (SD)</div>
+            <div class="metric-value">
+              <span id="statBurst">--</span>
+              <span class="metric-hint" id="statTop10"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="heatmap-wrap" id="heatmapOutput" aria-live="polite">
+          <p class="heatmap-empty">Start typing or pick a sample to visualize token predictability.</p>
+        </div>
+
+        <div class="inspector" id="tokenInspector" aria-live="polite">
+          <div class="inspector-empty">Hover or click any highlighted token above to inspect its perplexity, Fast-DetectGPT curvature, Binoculars ratio, rank, and top 5 model predictions.</div>
+        </div>
+
+        <div class="chart-section">
+          <div class="chart-head">
+            <div>
+              <h3 class="chart-title">Sentence profile</h3>
+              <span class="chart-sub" id="chartCaption">Per-sentence signal across the draft</span>
+            </div>
+            <div class="segmented" role="group" aria-label="Sentence chart metric">
+              <button type="button" class="segmented-btn" data-chart="perplexity" aria-pressed="true">Perplexity</button>
+              <button type="button" class="segmented-btn" data-chart="curvature" aria-pressed="false">Curvature</button>
+              <button type="button" class="segmented-btn" data-chart="classifier" aria-pressed="false">Classifier</button>
+            </div>
+          </div>
+          <div class="chart-svg-wrap" id="burstChartWrap">
+            <svg class="burst-chart" id="burstChart" role="img" aria-label="Per-sentence signal bar chart"></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Compare A / B mode -->
+    <section class="compare-grid" id="compareView" hidden aria-label="Side-by-side draft comparison">
+      <div class="delta-banner" id="compareDelta">
+        <span class="delta-summary" id="compareSummary">Edit either side to compare perplexity, curvature, Binoculars, and classifier scores side by side.</span>
+        <button type="button" class="text-link-btn" id="loadP1P2CompareBtn">Load Policy A vs B</button>
+      </div>
+
+      <div class="pane">
+        <div class="pane-header">
+          <h2 class="pane-title">Draft A</h2>
+          <span class="chart-sub" id="timingA">Ready</span>
+        </div>
+        <textarea id="inputA" class="compare-textarea" spellcheck="false" aria-label="Draft A text"></textarea>
+        <div class="compare-metrics">
+          <div class="metric-cell">
+            <div class="metric-label">Perplexity</div>
+            <div class="metric-value"><span id="pplA">--</span></div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-label">Curvature (z)</div>
+            <div class="metric-value"><span id="curvA">--</span></div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-label">Binoculars</div>
+            <div class="metric-value"><span id="binoA">--</span></div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-label">Classifier AI</div>
+            <div class="metric-value"><span id="clfA">--</span></div>
+          </div>
+        </div>
+        <div class="heatmap-wrap compare-heatmap" id="heatmapA"></div>
+      </div>
+
+      <div class="pane">
+        <div class="pane-header">
+          <h2 class="pane-title">Draft B</h2>
+          <span class="chart-sub" id="timingB">Ready</span>
+        </div>
+        <textarea id="inputB" class="compare-textarea" spellcheck="false" aria-label="Draft B text"></textarea>
+        <div class="compare-metrics">
+          <div class="metric-cell">
+            <div class="metric-label">Perplexity</div>
+            <div class="metric-value"><span id="pplB">--</span></div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-label">Curvature (z)</div>
+            <div class="metric-value"><span id="curvB">--</span></div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-label">Binoculars</div>
+            <div class="metric-value"><span id="binoB">--</span></div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-label">Classifier AI</div>
+            <div class="metric-value"><span id="clfB">--</span></div>
+          </div>
+        </div>
+        <div class="heatmap-wrap compare-heatmap" id="heatmapB"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
